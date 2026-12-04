@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Спецификации Revit — PDF в Excel и Word</title>
+  <link rel="icon" href="data:,">
+  <meta name="description" content="Перенос спецификаций из PDF Revit в редактируемые Excel, Word и PDF на А3. Обработка на вашем устройстве.">
+  <link rel="stylesheet" href="style.css?v=stamp-1">
+  <script src="engine.js?v=stamp-1" defer></script>
+  <script src="stamp.js?v=stamp-1" defer></script>
+  <script src="app.js?v=stamp-1" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div><h1>Спецификации</h1><p>PDF из Revit → Excel, Word и PDF · А3</p></div>
+    <nav aria-label="Программа"><button id="help-button" class="text-button">Как работать</button></nav>
+  </header>
+  <main>
+    <div id="notice" role="status" class="notice" hidden></div>
+    <div id="error" role="alert" class="notice error" hidden></div>
+    <section class="setup-grid" aria-label="Файлы и оформление">
+      <div class="card upload-card">
+        <div class="card-heading"><h2>Исходные PDF</h2><span id="file-count" class="muted"></span></div>
+        <label id="drop-zone" class="drop-zone" tabindex="0" role="button">
+          <input id="files" type="file" accept=".pdf,application/pdf" multiple>
+          <span class="upload-symbol" aria-hidden="true">↑</span>
+          <strong>Выберите PDF или перетащите сюда</strong>
+          <span>До 10 файлов. Порядок файлов задаёт порядок строк.</span>
+        </label>
+        <ol id="file-list" class="file-list"></ol>
+        <div class="upload-actions"><button id="import-button" class="primary" disabled>Распознать таблицы</button><label class="text-button project-open">Открыть проект<input type="file" id="project-input" accept=".json,application/json"></label></div>
+        <p class="small muted">Файлы обрабатываются в вашем браузере. Для чтения нужен PDF с текстовым слоем.</p>
+      </div>
+      <div class="card settings-card">
+        <div class="card-heading"><h2>Общий штамп</h2><span class="small muted">Полный на первом листе</span></div>
+        <div class="form-grid">
+          <label class="wide">Шифр документа<input id="code" data-stamp="code" type="text" maxlength="250" placeholder="Например, РСИО/2025-89-6682-П-ИОС3.1-СО"></label>
+          <label class="wide">Наименование документа<textarea id="title" data-stamp="title" rows="2" maxlength="500">Спецификация оборудования, изделий и материалов</textarea></label>
+          <label>Стадия<input id="stage" data-stamp="stage" type="text" maxlength="20" list="stage-options" value="П"></label>
+          <label>Дата (Разраб.)<input id="date" data-stamp="sdate1" type="text" maxlength="30" placeholder="ММ.ГГ"></label>
+          <label class="wide">Организация<input id="organization" data-stamp="organization" type="text" maxlength="500"></label>
+        </div>
+        <datalist id="stage-options"><option value="П"><option value="Р"><option value="РД"><option value="ЭП"><option value="ПД"></datalist>
+        <div class="stamp-summary">
+          <div id="stamp-summary" class="small muted" aria-live="polite"></div>
+          <button id="open-stamp" type="button" class="secondary stamp-button" aria-haspopup="dialog">Заполнить штамп…</button>
+        </div>
+        <p class="small muted">А3, альбомный. Рамка на расстоянии 20 мм от левого края и 5 мм от остальных краёв. На продолжениях — сокращённый штамп и сквозные номера. Все графы основной надписи, изменения и боковые графы — в окне «Заполнить штамп…».</p>
+      </div>
+    </section>
+    <section id="progress" class="progress-card" hidden aria-live="polite"><div class="spinner" aria-hidden="true"></div><div><strong id="progress-title">Распознавание</strong><p id="progress-text">Подготовка…</p></div></section>
+    <section id="review" class="card review-card" hidden>
+      <div class="review-heading"><div><h2>Проверка таблицы</h2><p id="summary" class="muted"></p></div><div class="review-actions"><button id="save-project" class="secondary">Сохранить проект</button><button id="export-button" class="primary">Создать файлы</button></div></div>
+      <details id="warnings" class="warnings" hidden><summary id="warnings-title"></summary><ul id="warnings-list"></ul></details>
+      <div class="table-toolbar"><div id="tabs" role="tablist" aria-label="Таблицы"></div><label class="search-label">Поиск<input id="search" type="search" placeholder="Наименование, марка, помещение"></label></div>
+      <p id="empty-note" class="muted" hidden>Распознанных строк нет. Можно открыть исходные страницы для проверки или добавить строки вручную.</p>
+      <div id="table-scroll" class="table-scroll"><table id="review-table"><thead></thead><tbody></tbody></table></div>
+      <div class="table-footer"><button id="add-row" class="secondary">Добавить строку</button><span class="small muted">Ячейки можно редактировать. Кнопка «PDF» открывает исходную страницу.</span></div>
+    </section>
+    <section id="result" class="card result-card" hidden aria-live="polite"><div><h2>Файлы готовы</h2><p id="result-description"></p><p>Печать Excel — А3, альбомная, масштаб 100%. Поля слева 20 мм, сверху, справа и снизу 5 мм.</p><p class="small muted">После правок в таблице нажмите «Создать файлы» ещё раз. Правки скачанного Excel отражаются при выгрузке PDF из Excel.</p></div><div class="download-actions"><a id="download-excel" class="primary" href="#">Скачать Excel</a><a id="download-word" class="secondary" href="#">Скачать Word</a><a id="download-pdf" class="secondary" href="#" target="_blank">Скачать PDF</a></div></section>
+    <footer class="app-footer"><span>Спецификации Revit</span><span>PDF остаются на вашем устройстве</span></footer>
+  </main>
+  <dialog id="stamp-dialog" class="stamp-dialog" aria-labelledby="stamp-dialog-title">
+    <form id="stamp-form" method="dialog" novalidate>
+      <div class="dialog-heading"><h2 id="stamp-dialog-title">Основная надпись (штамп)</h2><button type="button" id="stamp-close" class="text-button" aria-label="Закрыть без сохранения">Закрыть</button></div>
+      <p class="small muted">ГОСТ Р 21.101-2020, форма 5 — первый лист, форма 6 — листы-продолжения. Esc или «Отмена» — закрыть без изменений.</p>
+      <div class="stamp-layout">
+        <div class="stamp-fields">
+          <fieldset><legend>Основные графы</legend>
+            <div class="form-grid">
+              <label class="wide">Шифр (обозначение документа)<input data-field="code" maxlength="250" autocomplete="off"></label>
+              <label class="wide">Наименование объекта / здания <span class="hint">необязательно, печатается над наименованием документа</span><textarea data-field="object" rows="2" maxlength="500"></textarea></label>
+              <label class="wide">Наименование документа<textarea data-field="title" rows="2" maxlength="500"></textarea></label>
+              <label class="wide">Организация<input data-field="organization" maxlength="500"></label>
+              <label>Стадия<input data-field="stage" maxlength="20" list="stage-options"></label>
+              <label>Номер первого листа<input data-field="pageStart" type="number" min="1" max="9999" step="1" inputmode="numeric" placeholder="1"></label>
+              <label title="Пусто — по числу листов в файле">Листов<input data-field="total" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="авто (по числу листов)"></label>
+            </div>
+          </fieldset>
+          <fieldset><legend>Подписи</legend>
+            <table class="stamp-table"><thead><tr><th scope="col">Графа (можно изменить)</th><th scope="col">Фамилия</th><th scope="col">Дата</th></tr></thead><tbody id="sign-rows"></tbody></table>
+            <div class="inline-actions"><button type="button" id="fill-dates" class="text-button">Подставить дату во все заполненные строки</button></div>
+          </fieldset>
+          <fieldset><legend>Изменения — первый лист</legend>
+            <table class="stamp-table changes"><thead><tr><th scope="col"></th><th scope="col">Изм.</th><th scope="col">Кол. уч.</th><th scope="col">Лист</th><th scope="col">№ док.</th><th scope="col">Подп.</th><th scope="col">Дата</th></tr></thead><tbody id="change-rows-c"></tbody></table>
+          </fieldset>
+          <fieldset><legend>Изменения — листы-продолжения</legend>
+            <table class="stamp-table changes"><thead><tr><th scope="col"></th><th scope="col">Изм.</th><th scope="col">Кол. уч.</th><th scope="col">Лист</th><th scope="col">№ док.</th><th scope="col">Подп.</th><th scope="col">Дата</th></tr></thead><tbody id="change-rows-k"></tbody></table>
+            <label class="inline-label">На листах<input data-field="contSheets" maxlength="250" placeholder="все, или например 2, 4-6"></label>
+          </fieldset>
+          <fieldset><legend>Боковые графы на поле подшивки</legend>
+            <div class="form-grid">
+              <label class="wide">Выводить<select data-field="sideMode"><option value="off">Не выводить</option><option value="first">Только на первом листе</option><option value="all">На всех листах</option></select></label>
+              <label>Инв. № подл.<input data-field="inv" maxlength="250"></label>
+              <label>Взам. инв. №<input data-field="vzam" maxlength="250"></label>
+              <label class="wide">Подп. и дата<input data-field="invSign" maxlength="250"></label>
+            </div>
+          </fieldset>
+        </div>
+        <aside class="stamp-preview-box" aria-label="Предпросмотр штампа">
+          <div class="preview-row"><div class="preview-tabs" role="group" aria-label="Какой лист показать"><button type="button" data-preview="first" aria-pressed="true">Первый лист</button><button type="button" data-preview="cont" aria-pressed="false">Продолжение</button></div><p class="small muted">Предпросмотр приблизительный: в файлах длинный текст уменьшается под размер графы.</p></div>
+          <svg id="stamp-preview" viewBox="0 0 203 42" role="img" aria-label="Предпросмотр основной надписи"></svg>
+        </aside>
+      </div>
+      <p id="stamp-error" class="notice error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" id="stamp-reset" class="text-button muted">Очистить все графы</button><span class="spacer"></span><button type="button" id="stamp-cancel" class="secondary">Отмена</button><button type="submit" id="stamp-save" class="primary">Сохранить</button></div>
+    </form>
+  </dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>Как работать</h2><button id="close-help" aria-label="Закрыть инструкцию" class="text-button">Закрыть</button></div><ol class="help-steps"><li>В Revit выгрузите листы со спецификацией в PDF с сохранением текста и линий таблицы.</li><li>Выберите PDF и задайте их порядок. Нажмите «Распознать таблицы».</li><li>Проверьте количество строк по страницам и предупреждения. Исправьте ячейки, при необходимости откройте исходную страницу кнопкой «PDF».</li><li>Введите общий шифр и организацию. Кнопка «Заполнить штамп…» открывает окно со всеми графами основной надписи: подписи, изменения, номер первого листа, «Листов», боковые графы. Нажмите «Создать файлы» и скачайте нужный формат.</li></ol><p>Данные штампа запоминаются в браузере и сохраняются в файл проекта. Кнопка «Сохранить проект» сохраняет данные и правки в JSON. «Открыть проект» загружает их для продолжения работы. Для сверки с исходниками повторно загрузите PDF.</p><p>Excel открывается в режиме «Разметка страницы». Каждый лист книги соответствует одной странице А3. Заданы альбомная ориентация, масштаб 100% и поля 20 мм слева, 5 мм сверху, справа и снизу. Для печати выберите всю книгу, формат А3 и масштаб 100%. Контрольный PDF создаётся из данных в программе с нижним полем 5 мм.</p><p>Word содержит редактируемые таблицы А3. Шапки столбцов размещены в верхних колонтитулах, штампы — в нижних. На первом листе полный штамп, на продолжениях сокращённый; номера страниц и количество листов заданы полями Word. После изменения текста обновите поля документа перед печатью. Если в окне штампа задан номер первого листа, отличный от 1, или ручное значение «Листов», эти номера записываются в штамп готовыми числами.</p><p>Боковые графы «Инв. № подл.», «Подп. и дата», «Взам. инв. №» размещаются на поле подшивки слева от рамки (ГОСТ Р 21.101-2020). При их включении в Excel левое поле печати становится 8 мм.</p><p>Форма воспроизводит согласованный образец. Ведомости помещений распознаются отдельно от девятиколоночных спецификаций. Другие формы и страницы без текстового слоя требуют проверки.</p><p>Для точного оформления Excel установите шрифт Roboto Condensed. В PDF и Word шрифт встроен. <a href="assets/fonts/RobotoCondensed-Regular.ttf" download>Обычный</a> · <a href="assets/fonts/RobotoCondensed-Bold.ttf" download>Полужирный</a></p><p>Первый запуск загружает компоненты конвертера. Исходные PDF и результаты не отправляются на сервер. При закрытии вкладки несохранённые правки теряются — используйте «Сохранить проект».</p><p class="small muted">Производители и артикулы переносятся из источника. Проверка актуальности названий в интернете в этой версии отсутствует.</p></dialog>
+</body>
+</html>
