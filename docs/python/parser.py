@@ -95,6 +95,38 @@ def detect_headers(page):
     return sorted(found, key=lambda h: (h.top, h.left))
 
 
+def is_number_row(texts):
+    """Column-number row of GOST forms: 1 2 3 ... 9 (printed under the header, and alone on continuation sheets)."""
+    values = [t.replace("\n", "").strip() for t in texts]
+    return len(values) >= 5 and values == [str(i) for i in range(1, len(values) + 1)]
+
+
+def detect_continuation_header(page, previous):
+    """Continuation sheets (GOST form 6) have no header text, only the column-number row.
+    Take the column geometry from that row and the field meaning from the previous sheet's header."""
+    tables = page.find_tables({"snap_tolerance": 2, "join_tolerance": 3, "intersection_tolerance": 4})
+    for table in tables:
+        for row in table.rows:
+            boxes = sorted(set(c for c in row.cells if c), key=lambda c: c[0])
+            if len(boxes) < 5 or max(b[3] for b in boxes) - min(b[1] for b in boxes) > page.height * 0.2:
+                continue
+            texts = [text_in_box(page, box) for box in boxes]
+            boxes = [b for b, t in zip(boxes, texts) if t]  # drop an empty spacer cell beside the form
+            if not is_number_row([t for t in texts if t]):
+                continue
+            if previous is not None and len(previous.keys) == len(boxes):
+                kind, keys = previous.kind, list(previous.keys)
+            elif len(boxes) == 9:
+                kind, keys = "spec", list(range(9))
+            elif len(boxes) == 6:
+                kind, keys = "rooms", list(range(6))
+            else:
+                continue
+            return [Header(kind, boxes, keys, min(b[1] for b in boxes), max(b[3] for b in boxes),
+                           boxes[0][0], boxes[-1][2])]
+    return []
+
+
 def row_boundaries(page, header, limit):
     """Use actual left-hand table dividers, excluding the right-hand title block."""
     first_width = header.boxes[0][2] - header.left
@@ -133,6 +165,8 @@ def extract_header_rows(page, header, next_top, source_name, page_number):
             cells[key] = text_in_box(page, (box[0], top, box[2], bottom))
         if not any(cells):
             continue
+        if is_number_row([c for c in cells if c]):
+            continue  # printed column numbers are not data
         joined = normalized(" ".join(cells))
         if "листов" in joined or ("колуч" in joined and "подп" in joined) or "нормконтр" in joined:
             break
@@ -172,6 +206,7 @@ def extract_document(data: bytes, name: str, progress=None):
     sections = []
     pages = []
     codes = []
+    last_header = None
     try:
         pdf = pdfplumber.open(io.BytesIO(data))
     except Exception as exc:
@@ -192,6 +227,10 @@ def extract_document(data: bytes, name: str, progress=None):
                 if code and code not in codes:
                     codes.append(code)
                 headers = detect_headers(page)
+                if headers:
+                    last_header = headers[-1]
+                else:
+                    headers = detect_continuation_header(page, last_header)
                 if not headers:
                     entry["warnings"].append("Не найдена шапка спецификации. Страница требует ручной проверки.")
                 for i, header in enumerate(headers):
